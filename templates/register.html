@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% from "_macros.html" import field %}
+{% block title %}Create account{% endblock %}
+{% block content %}
+<section class="auth">
+  <h1>Create your account</h1>
+  <p class="lead">Free to start. Keep every customer in one place and never forget a follow-up.</p>
+  <form method="post" novalidate>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {{ field('username', 'Username', values, errors, required=True, autocomplete='username', hint='Letters, numbers, dots, dashes or underscores.') }}
+    {{ field('email', 'Email', values, errors, type='email', required=True, autocomplete='email') }}
+    {{ field('password', 'Password', {}, errors, type='password', required=True, autocomplete='new-password', hint='At least 8 characters.') }}
+    <button class="btn btn-primary" type="submit">Create account</button>
+  </form>
+  <p class="alt">Already have an account? <a href="{{ url_for('web.login') }}">Log in</a></p>
+</section>
+{% endblock %}

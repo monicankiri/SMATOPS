@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% from "_macros.html" import field %}
+{% block title %}{% if customer %}Edit {{ customer.name }}{% else %}Add customer{% endif %}{% endblock %}
+{% block content %}
+{% if customer and not values %}
+  {% set v = {
+    'name': customer.name,
+    'phone': customer.phone or '',
+    'email': customer.email or '',
+    'request': customer.request or '',
+    'last_contacted': customer.last_contacted.strftime('%Y-%m-%d')
+  } %}
+{% else %}
+  {% set v = values %}
+{% endif %}
+
+<section class="form-page">
+  <h1>{% if customer %}Edit {{ customer.name }}{% else %}Add a customer{% endif %}</h1>
+  <form method="post" novalidate>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {{ field('name', 'Name', v, errors, required=True, maxlength=120, autocomplete='off') }}
+    {{ field('phone', 'Phone number', v, errors, type='tel', hint='For example +234 801 234 5678 or 0801 234 5678.', autocomplete='off') }}
+    {{ field('email', 'Email (optional)', v, errors, type='email', autocomplete='off') }}
+    {{ field('request', 'What did they buy or ask for?', v, errors, maxlength=200, hint='For example: wedding cake, 2 bags of rice, hair braiding.') }}
+    {{ field('last_contacted', 'When did you last speak to them?', v, errors, type='date',
+             hint=('Leave blank to count from today.' if not customer else 'Leave unchanged to keep the current date.')) }}
+
+    <p class="note">Only add customers who have agreed to you keeping their contact details. This protects them and keeps you in line with Nigeria's data protection rules (NDPR).</p>
+
+    <div class="actions">
+      <button class="btn btn-primary" type="submit">{% if customer %}Save changes{% else %}Add customer{% endif %}</button>
+      <a class="btn" href="{% if customer %}{{ url_for('web.customer_detail', customer_id=customer.id) }}{% else %}{{ url_for('web.customers') }}{% endif %}">Cancel</a>
+    </div>
+  </form>
+</section>
+{% endblock %}

@@ -1,0 +1,25 @@
+{% macro risk_badge(level) -%}
+  {%- if level == 'HIGH' -%}<span class="badge badge-high">Gone quiet</span>
+  {%- elif level == 'MEDIUM' -%}<span class="badge badge-medium">Going quiet</span>
+  {%- else -%}<span class="badge badge-healthy">Active</span>{%- endif -%}
+{%- endmacro %}
+
+{% macro quiet(days) -%}
+  {%- if days == 0 -%}Contacted today
+  {%- elif days == 1 -%}1 day quiet
+  {%- else -%}{{ days }} days quiet{%- endif -%}
+{%- endmacro %}
+
+{% macro field(name, label, values, errors, type='text', hint=None, required=False, autocomplete=None, maxlength=None, default=None) -%}
+  <div class="field{% if errors.get(name) %} has-error{% endif %}">
+    <label for="{{ name }}">{{ label }}</label>
+    <input id="{{ name }}" name="{{ name }}" type="{{ type }}"
+           value="{{ values.get(name, default) if values.get(name, default) is not none else '' }}"
+           {% if required %}required{% endif %}
+           {% if autocomplete %}autocomplete="{{ autocomplete }}"{% endif %}
+           {% if maxlength %}maxlength="{{ maxlength }}"{% endif %}
+           {% if errors.get(name) %}aria-invalid="true" aria-describedby="{{ name }}-msg"{% elif hint %}aria-describedby="{{ name }}-msg"{% endif %}>
+    {% if errors.get(name) %}<p class="field-msg error" id="{{ name }}-msg">{{ errors[name] }}</p>
+    {% elif hint %}<p class="field-msg" id="{{ name }}-msg">{{ hint }}</p>{% endif %}
+  </div>
+{%- endmacro %}

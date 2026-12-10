@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% from "_macros.html" import risk_badge, quiet %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+<h1>Today's follow-ups</h1>
+
+<section class="stats" aria-label="Customer summary">
+  <a class="stat stat-high" href="{{ url_for('web.customers', risk='HIGH') }}">
+    <span class="stat-number">{{ summary.high }}</span>
+    <span class="stat-label">Gone quiet, 14+ days</span>
+  </a>
+  <a class="stat stat-medium" href="{{ url_for('web.customers', risk='MEDIUM') }}">
+    <span class="stat-number">{{ summary.medium }}</span>
+    <span class="stat-label">Going quiet, 7 to 13 days</span>
+  </a>
+  <a class="stat stat-healthy" href="{{ url_for('web.customers', risk='HEALTHY') }}">
+    <span class="stat-number">{{ summary.healthy }}</span>
+    <span class="stat-label">Active, contacted this week</span>
+  </a>
+</section>
+
+{% if summary.total_customers == 0 %}
+  <section class="empty">
+    <h2>Add your first customer</h2>
+    <p>SmartOps watches how long it has been since you last spoke to each customer and tells you who to follow up with.</p>
+    <a class="btn btn-primary" href="{{ url_for('web.customer_new') }}">Add a customer</a>
+  </section>
+{% elif not due %}
+  <section class="empty">
+    <h2>Nobody needs a follow-up right now</h2>
+    <p>Every customer has been in touch within the last week. Check back tomorrow.</p>
+  </section>
+{% else %}
+  <section class="panel" aria-labelledby="brief-title">
+    <h2 id="brief-title">Today's briefing</h2>
+    {% if briefing %}
+      <p class="briefing">{{ briefing.text }}</p>
+      <p class="muted small">
+        {% if briefing.source == 'claude' %}Written by AI from first names, requests and days quiet.
+        {% else %}Ready-made summary. Add an Anthropic API key to have AI write it.{% endif %}
+      </p>
+    {% else %}
+      <p class="muted">Let AI tell you who to contact first today, and why.</p>
+    {% endif %}
+    <form method="post" action="{{ url_for('web.dashboard_briefing') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="btn {% if not briefing %}btn-primary{% endif %}" type="submit">{% if briefing %}Refresh briefing{% else %}Get today's briefing{% endif %}</button>
+    </form>
+  </section>
+
+  <section aria-labelledby="queue-title">
+    <h2 id="queue-title">Who to follow up with</h2>
+    <ul class="queue">
+      {% for c in due %}
+      <li class="queue-row queue-{{ c.risk_level|lower }}">
+        <div class="queue-days">
+          <span class="queue-number">{{ c.days_inactive }}</span>
+          <span class="queue-unit">days quiet</span>
+        </div>
+        <div class="queue-who">
+          <a class="queue-name" href="{{ url_for('web.customer_detail', customer_id=c.id) }}">{{ c.name }}</a>
+          <span class="muted">{{ c.request or 'No request noted' }}</span>
+        </div>
+        <div class="queue-act">
+          {{ risk_badge(c.risk_level) }}
+          <form method="post" action="{{ url_for('web.customer_suggest', customer_id=c.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="btn btn-small" type="submit">Write message</button>
+          </form>
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+    {% if due_total > due|length %}
+      <p class="muted">Showing the {{ due|length }} most urgent of {{ due_total }}. <a href="{{ url_for('web.customers') }}">See all customers</a></p>
+    {% endif %}
+  </section>
+{% endif %}
+{% endblock %}

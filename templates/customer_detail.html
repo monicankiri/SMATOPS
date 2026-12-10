@@ -1,0 +1,146 @@
+{% extends "base.html" %}
+{% from "_macros.html" import risk_badge, quiet %}
+{% block title %}{{ customer.name }}{% endblock %}
+{% block content %}
+{% set days = customer.days_inactive %}
+{% set level = customer.risk_level %}
+
+<p class="crumb"><a href="{{ url_for('web.customers') }}">All customers</a></p>
+
+<div class="page-head">
+  <div>
+    <h1>{{ customer.name }}</h1>
+    <p class="muted">{{ quiet(days) }}. Last contact {{ customer.last_contacted.strftime('%d %b %Y') }}.</p>
+  </div>
+  {{ risk_badge(level) }}
+</div>
+
+<section class="details" aria-label="Customer details">
+  <dl>
+    <div><dt>Asked for</dt><dd>{{ customer.request or 'Not noted' }}</dd></div>
+    <div><dt>Phone</dt><dd>{% if customer.phone %}<a href="tel:{{ customer.phone|replace(' ', '') }}">{{ customer.phone }}</a>{% else %}Not added{% endif %}</dd></div>
+    <div><dt>Email</dt><dd>{% if customer.email %}<a href="mailto:{{ customer.email }}">{{ customer.email }}</a>{% else %}Not added{% endif %}</dd></div>
+  </dl>
+  <div class="actions">
+    <a class="btn" href="{{ url_for('web.customer_edit', customer_id=customer.id) }}">Edit</a>
+    <form method="post" action="{{ url_for('web.customer_delete', customer_id=customer.id) }}"
+          onsubmit='return confirm({{ ("Delete " ~ customer.name ~ " and all their follow-ups? This cannot be undone.")|tojson }});'>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="btn btn-danger" type="submit">Delete</button>
+    </form>
+  </div>
+</section>
+
+<section class="panel" aria-labelledby="msg-title">
+  <h2 id="msg-title">Message to send</h2>
+  {% if suggestion %}
+    <label class="sr-only" for="message">Suggested message</label>
+    <textarea id="message" rows="8">{{ suggestion.message }}</textarea>
+    <p class="muted small">
+      {% if suggestion.source == 'claude' %}Written by AI from {{ customer.name.split()[0] }}'s name, what they asked for, and how long it has been.
+      {% else %}This is a ready-made message. Add an Anthropic API key to have AI write one for each customer.{% endif %}
+      Change anything you like. Replace [Your name] before sending.
+    </p>
+    <div class="actions">
+      <button class="btn btn-primary" type="button" id="copy-btn">Copy message</button>
+      {% if customer.phone %}
+        <a class="btn" id="wa-link" target="_blank" rel="noopener"
+           href="https://wa.me/{{ customer.phone|wa_number }}?text={{ suggestion.message|urlencode }}">Open in WhatsApp</a>
+      {% endif %}
+    </div>
+  {% else %}
+    <p class="muted">Get a message written for {{ customer.name.split()[0] }}, ready to copy and send.</p>
+  {% endif %}
+  <form class="tone-form" method="post" action="{{ url_for('web.customer_suggest', customer_id=customer.id) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label for="tone">Tone</label>
+    <select id="tone" name="tone">
+      {% set picked = suggestion.tone if suggestion else 'friendly' %}
+      <option value="friendly" {% if picked == 'friendly' %}selected{% endif %}>Friendly</option>
+      <option value="formal" {% if picked == 'formal' %}selected{% endif %}>Formal</option>
+      <option value="pidgin" {% if picked == 'pidgin' %}selected{% endif %}>Pidgin</option>
+    </select>
+    <button class="btn {% if not suggestion %}btn-primary{% endif %}" type="submit">{% if suggestion %}Rewrite{% else %}Write a message{% endif %}</button>
+  </form>
+</section>
+
+<section class="panel" aria-labelledby="log-title">
+  <h2 id="log-title">Log a follow-up</h2>
+  <form method="post" action="{{ url_for('web.followup_create', customer_id=customer.id) }}" novalidate>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="ai_suggested" value="{{ '1' if suggestion else '' }}">
+    <div class="grid-2">
+      <div class="field{% if errors.follow_up_type %} has-error{% endif %}">
+        <label for="follow_up_type">How did you reach out?</label>
+        <select id="follow_up_type" name="follow_up_type">
+          {% for t in FOLLOW_UP_TYPES %}
+            <option value="{{ t }}" {% if (values.get('follow_up_type') or 'whatsapp') == t %}selected{% endif %}>{{ {'call':'Phone call','sms':'SMS','email':'Email','whatsapp':'WhatsApp'}[t] }}</option>
+          {% endfor %}
+        </select>
+        {% if errors.follow_up_type %}<p class="field-msg error">{{ errors.follow_up_type }}</p>{% endif %}
+      </div>
+      <div class="field{% if errors.status %} has-error{% endif %}">
+        <label for="status">What happened?</label>
+        <select id="status" name="status">
+          {% for s in FOLLOW_UP_STATUSES %}
+            <option value="{{ s }}" {% if (values.get('status') or 'Completed') == s %}selected{% endif %}>{{ s }}</option>
+          {% endfor %}
+        </select>
+        {% if errors.status %}<p class="field-msg error">{{ errors.status }}</p>{% endif %}
+      </div>
+    </div>
+    <div class="field{% if errors.notes %} has-error{% endif %}">
+      <label for="notes">Notes (optional)</label>
+      <textarea id="notes" name="notes" rows="3" maxlength="2000">{{ values.get('notes', suggestion.message if suggestion else '') }}</textarea>
+      {% if errors.notes %}<p class="field-msg error">{{ errors.notes }}</p>{% endif %}
+    </div>
+    <p class="muted small">Saving as Completed or No Response restarts the quiet-days count. Pending only records a plan.</p>
+    <button class="btn btn-primary" type="submit">Save follow-up</button>
+  </form>
+</section>
+
+<section aria-labelledby="hist-title">
+  <h2 id="hist-title">History</h2>
+  {% if customer.followups %}
+    <ul class="history">
+      {% for f in customer.followups %}
+      <li>
+        <div class="history-head">
+          <strong>{{ {'call':'Phone call','sms':'SMS','email':'Email','whatsapp':'WhatsApp'}[f.follow_up_type] }}</strong>
+          <span class="status status-{{ f.status|lower|replace(' ', '-') }}">{{ f.status }}</span>
+          {% if f.ai_suggested %}<span class="muted small">AI-assisted</span>{% endif %}
+          <span class="muted small">{{ f.follow_up_date.strftime('%d %b %Y, %H:%M') }}</span>
+        </div>
+        {% if f.notes %}<p class="history-notes">{{ f.notes }}</p>{% endif %}
+        {% if f.status == 'Pending' %}
+          <form method="post" action="{{ url_for('web.followup_complete', followup_id=f.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="btn btn-small" type="submit">Mark completed</button>
+          </form>
+        {% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <p class="muted">No follow-ups logged yet.</p>
+  {% endif %}
+</section>
+
+{% if suggestion %}
+<script>
+  (function () {
+    var btn = document.getElementById('copy-btn');
+    var box = document.getElementById('message');
+    var wa = document.getElementById('wa-link');
+    box.addEventListener('input', function () {
+      if (wa) { wa.href = wa.href.split('?text=')[0] + '?text=' + encodeURIComponent(box.value); }
+    });
+    btn.addEventListener('click', function () {
+      function done() { btn.textContent = 'Copied'; setTimeout(function () { btn.textContent = 'Copy message'; }, 2000); }
+      if (navigator.clipboard) { navigator.clipboard.writeText(box.value).then(done); }
+      else { box.select(); document.execCommand('copy'); done(); }
+    });
+  })();
+</script>
+{% endif %}
+{% endblock %}
